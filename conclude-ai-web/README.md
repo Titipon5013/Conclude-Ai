@@ -1,42 +1,31 @@
 # Conclude AI Web
 
-Next.js App Router workbench for document intake, structured analysis, saved history, and draft refinement.
+A Next.js App Router blueprint for document intake, structured analysis, saved history, and draft refinement. Service credentials and endpoints are provided by the project owner at runtime; adapters can be replaced without changing the UI or route contracts.
 
-## Run locally
+## Set up your services
+
+1. Copy `.env.example` to `.env.local` and replace every placeholder with your own values. Keep `.env.local` local; `.gitignore` excludes it.
+2. Configure an OCR service. Set `OCR_API_URL`, then set `OCR_HEALTH_PATH` and `OCR_EXTRACT_PATH` if your provider uses different paths. The current adapter expects a health endpoint returning a successful HTTP status, and a multipart `file` upload whose JSON response contains `text` or `extracted_text`. To use another provider's request or response format, replace the isolated implementation in `src/lib/ocr-client.ts`.
+3. Configure an Ollama-compatible local LLM endpoint in `LLM_API_URL`; set `OLLAMA_MODEL` and optionally `OLLAMA_FALLBACK_MODEL` to models available on your endpoint. The adapter uses the non-streaming chat API and validates structured JSON before returning a draft. `DEFAULT_ANALYSIS_MODE` and `DEFAULT_LANGUAGE` control the prompt defaults.
+4. Create a Supabase project. Run `supabase/schema.sql` in the Supabase SQL Editor (or apply it with the Supabase CLI) to create the profiles, categories, documents, analyses, chat sessions, chat messages, and RLS policies used by this app.
+5. Set `NEXT_PUBLIC_SUPABASE_URL` and either `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_ANON_KEY`. These are public client keys; never put a service-role key in the browser or this project. Configure your own sign-in flow to establish a Supabase session—the workbench forwards that session to its API routes but does not add sign-in screens.
+
+`src/lib/config.ts` is the single source for environment parsing, defaults, and validation. Timeouts and the upload limit can also be adjusted with `OCR_REQUEST_TIMEOUT_MS`, `LLM_REQUEST_TIMEOUT_MS`, and `MAX_UPLOAD_MB`. The OCR client, LLM client, and Supabase adapter are isolated so provider-specific transport details can be changed independently.
+
+## Run and validate
 
 ```bash
 npm install
 npm run dev
 ```
 
-Set these values in `.env.local`:
-
-| Variable | Purpose |
-| --- | --- |
-| `OCR_API_URL` or `NEXT_PUBLIC_OCR_API_URL` | OCR service base URL; defaults to `https://ocr-api.rush0100.com` |
-| `LLM_API_URL` or `NEXT_PUBLIC_LLM_API_URL` | Ollama-compatible LLM service base URL; defaults to `https://llm-api.rush0100.com` |
-| `OLLAMA_MODEL` | Model name; defaults to `qwen3-coder:30b-128k` |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` or `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public Supabase key; a service-role key is not used |
-| `OCR_REQUEST_TIMEOUT_MS`, `LLM_REQUEST_TIMEOUT_MS` | Optional service timeouts |
-| `MAX_UPLOAD_MB` | Optional upload limit; defaults to 20 MB |
-
-## Service contracts used
-
-- OCR health: `GET {OCR_API_URL}/healthz`
-- OCR extraction: `POST {OCR_API_URL}/extract` with multipart field `file`; response is JSON containing `text` or `extracted_text`.
-- LLM health: `GET {LLM_API_URL}/api/tags`
-- LLM request: `POST {LLM_API_URL}/api/chat` using Ollama's non-streaming chat shape. The response must contain `message.content`, which is JSON matching the analysis/refinement contract in `src/types/conclude.ts`.
-- API errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
-
-The Supabase REST adapter uses the `categories`, `documents`, `analyses`, `chat_sessions`, and `chat_messages` tables. Its write/read mapping expects conventional `id`, `user_id`, `category_id`, `document_id`, `chat_session_id`, `file_name`, `file_type`, `document_text`, and timestamp fields, plus the snake_case analysis columns (`key_points`, `action_items`, `open_questions`). It forwards a verified Supabase session token from the browser and never uses a service-role key. Ensure the existing schema and RLS policies permit the authenticated user's category/history reads and document/analysis/chat writes. The browser adapter can reuse a Supabase session established by an existing sign-in flow; this workbench does not add sign-in or sign-up screens.
+Run `npx tsc --noEmit`, `npm run lint`, and `npm run build` before committing or deploying.
 
 ## Manual end-to-end checks
 
-1. Start the app and confirm the OCR, model, and Supabase indicators reflect the configured services.
-2. Switch between Light and Dark, reload, and confirm the selected theme is retained without a flash.
-3. Upload a small `.pdf`, `.docx`, `.md`, and `.txt` file in turn; confirm unsupported/oversized files are rejected and each successful analysis is saved.
-4. Open a saved document, edit and copy its draft, then ask a question and request a refinement; confirm chat history and analysis are persisted according to the active RLS policies.
-5. Test without a valid Supabase session and with a deliberately unavailable upstream to confirm API errors are clear and contain no stack trace.
-
-Run `npm run lint`, `npx tsc --noEmit`, and `npm run build` for local checks.
+1. Confirm the configured OCR endpoint and LLM model appear as online in the status bar.
+2. Toggle Light/Dark, reload, and confirm the choice persists without a theme flash.
+3. Upload one PDF, DOCX, Markdown, and TXT file. Confirm unsupported and over-limit files are rejected.
+4. Confirm each upload creates a document and analysis row, then reopen it from history.
+5. Ask a document question and request a draft refinement; verify chat messages are stored under the active user's session.
+6. Repeat with a missing service URL, invalid session, and denied RLS policy to verify boundary errors remain structured and do not expose stack traces.

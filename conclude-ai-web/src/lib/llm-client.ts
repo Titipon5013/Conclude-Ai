@@ -1,4 +1,7 @@
-import { getRuntimeConfig } from "@/lib/config";
+import {
+  getLlmConfig,
+  getPromptPreferences,
+} from "@/lib/config";
 import {
   buildRefinementSystemPrompt,
   buildRefinementUserPrompt,
@@ -20,7 +23,7 @@ interface ModelConfiguration {
 }
 
 function getModelConfiguration(): ModelConfiguration {
-  const { model, fallbackModel } = getRuntimeConfig().llm;
+  const { model, fallbackModel } = getLlmConfig();
   return { configured: model, fallback: fallbackModel };
 }
 
@@ -49,7 +52,7 @@ async function callModelWithName(
   systemPrompt: string,
   userPrompt: string,
 ): Promise<string> {
-  const { url, timeoutMs } = getRuntimeConfig().llm;
+  const { url, timeoutMs } = getLlmConfig();
   if (!url) {
     throw new ServiceError(
       "LLM_UNAVAILABLE",
@@ -154,7 +157,7 @@ function validateDraft(value: unknown): AnalysisDraft {
 export async function summarizeDocument(
   documentText: string,
 ): Promise<AnalysisDraft> {
-  const { preferences } = getRuntimeConfig();
+  const preferences = getPromptPreferences();
   const payload = parseJsonContent(
     await callModel(
       buildSummarySystemPrompt(preferences),
@@ -170,7 +173,7 @@ export async function refineDraft(input: {
   chatHistory: ChatMessage[];
   message: string;
 }): Promise<{ reply: string; draft: AnalysisDraft }> {
-  const { preferences } = getRuntimeConfig();
+  const preferences = getPromptPreferences();
   const payload = parseJsonContent(
     await callModel(
       buildRefinementSystemPrompt(preferences),
@@ -195,7 +198,7 @@ export async function checkLlmHealth(): Promise<
 > {
   const startedAt = Date.now();
   try {
-    const config = getRuntimeConfig().llm;
+    const config = getLlmConfig();
     const candidates = getModelCandidates();
     if (!config.url || candidates.length === 0) {
       return {

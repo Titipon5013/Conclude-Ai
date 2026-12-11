@@ -128,7 +128,7 @@ function supabaseConfig(): RuntimeConfig["supabase"] {
   };
 }
 
-export function getRuntimeConfig(): RuntimeConfig {
+export function getOcrConfig(): RuntimeConfig["ocr"] {
   const maxUploadMb = positiveNumber(
     process.env.MAX_UPLOAD_MB,
     DEFAULT_MAX_UPLOAD_MB,
@@ -142,39 +142,51 @@ export function getRuntimeConfig(): RuntimeConfig {
     );
   }
   return {
-    ocr: {
-      url: optionalUrl(process.env.OCR_API_URL, "OCR_API_URL"),
-      healthPath: requestPath(
-        process.env.OCR_HEALTH_PATH,
-        DEFAULT_OCR_HEALTH_PATH,
-        "OCR_HEALTH_PATH",
-      ),
-      extractPath: requestPath(
-        process.env.OCR_EXTRACT_PATH,
-        DEFAULT_OCR_EXTRACT_PATH,
-        "OCR_EXTRACT_PATH",
-      ),
-      timeoutMs: requestTimeout(
-        process.env.OCR_REQUEST_TIMEOUT_MS,
-        DEFAULT_OCR_TIMEOUT_MS,
-        "OCR_REQUEST_TIMEOUT_MS",
-      ),
-      maxUploadBytes,
-    },
-    llm: {
-      url: optionalUrl(process.env.LLM_API_URL, "LLM_API_URL"),
-      model: optionalName(process.env.OLLAMA_MODEL),
-      fallbackModel: optionalName(process.env.OLLAMA_FALLBACK_MODEL),
-      timeoutMs: requestTimeout(
-        process.env.LLM_REQUEST_TIMEOUT_MS,
-        DEFAULT_LLM_TIMEOUT_MS,
-        "LLM_REQUEST_TIMEOUT_MS",
-      ),
-    },
-    preferences: {
-      analysisMode: process.env.DEFAULT_ANALYSIS_MODE?.trim() || "summary",
-      language: process.env.DEFAULT_LANGUAGE?.trim() || "en",
-    },
+    url: optionalUrl(process.env.OCR_API_URL, "OCR_API_URL"),
+    healthPath: requestPath(
+      process.env.OCR_HEALTH_PATH,
+      DEFAULT_OCR_HEALTH_PATH,
+      "OCR_HEALTH_PATH",
+    ),
+    extractPath: requestPath(
+      process.env.OCR_EXTRACT_PATH,
+      DEFAULT_OCR_EXTRACT_PATH,
+      "OCR_EXTRACT_PATH",
+    ),
+    timeoutMs: requestTimeout(
+      process.env.OCR_REQUEST_TIMEOUT_MS,
+      DEFAULT_OCR_TIMEOUT_MS,
+      "OCR_REQUEST_TIMEOUT_MS",
+    ),
+    maxUploadBytes,
+  };
+}
+
+export function getLlmConfig(): RuntimeConfig["llm"] {
+  return {
+    url: optionalUrl(process.env.LLM_API_URL, "LLM_API_URL"),
+    model: optionalName(process.env.OLLAMA_MODEL),
+    fallbackModel: optionalName(process.env.OLLAMA_FALLBACK_MODEL),
+    timeoutMs: requestTimeout(
+      process.env.LLM_REQUEST_TIMEOUT_MS,
+      DEFAULT_LLM_TIMEOUT_MS,
+      "LLM_REQUEST_TIMEOUT_MS",
+    ),
+  };
+}
+
+export function getPromptPreferences(): RuntimeConfig["preferences"] {
+  return {
+    analysisMode: process.env.DEFAULT_ANALYSIS_MODE?.trim() || "summary",
+    language: process.env.DEFAULT_LANGUAGE?.trim() || "en",
+  };
+}
+
+export function getRuntimeConfig(): RuntimeConfig {
+  return {
+    ocr: getOcrConfig(),
+    llm: getLlmConfig(),
+    preferences: getPromptPreferences(),
     supabase: supabaseConfig(),
   };
 }

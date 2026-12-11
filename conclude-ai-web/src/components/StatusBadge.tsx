@@ -10,7 +10,10 @@ const UNAVAILABLE_HEALTH: HealthResponse = {
   ocr: { state: "offline", latencyMs: null },
   llm: { state: "offline", latencyMs: null },
   supabase: { state: "offline", latencyMs: null },
-  model: "OLLAMA",
+  model: "MODEL UNAVAILABLE",
+  configuredModel: null,
+  fallbackModel: null,
+  activeModel: null,
   checkedAt: "",
 };
 
@@ -22,11 +25,16 @@ function isHealthResponse(value: unknown): value is HealthResponse {
       service.state === "offline" ||
       service.state === "unknown") &&
     (typeof service.latencyMs === "number" || service.latencyMs === null);
+  const isOptionalModel = (model: unknown) =>
+    model === undefined || model === null || typeof model === "string";
   return (
     isService(value.ocr) &&
     isService(value.llm) &&
     isService(value.supabase) &&
     typeof value.model === "string" &&
+    isOptionalModel(value.configuredModel) &&
+    isOptionalModel(value.fallbackModel) &&
+    isOptionalModel(value.activeModel) &&
     typeof value.checkedAt === "string"
   );
 }
@@ -79,7 +87,15 @@ export default function StatusBadge() {
 
   const items = [
     { label: "OCR", status: health?.ocr },
-    { label: health?.model ?? "OLLAMA", status: health?.llm },
+    {
+      label:
+        health?.activeModel ??
+        health?.configuredModel ??
+        health?.fallbackModel ??
+        health?.model ??
+        "MODEL",
+      status: health?.llm,
+    },
     { label: "SUPABASE", status: health?.supabase },
   ];
 

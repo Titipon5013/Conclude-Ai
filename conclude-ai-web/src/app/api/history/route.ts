@@ -1,5 +1,5 @@
 import { errorResponse, ServiceError } from "@/lib/http";
-import { getAccessToken, supabaseRequest } from "@/lib/supabase";
+import { getAccessToken, supabaseRequest } from "@/lib/supabase/server";
 import type {
   AnalysisDraft,
   ApiError,

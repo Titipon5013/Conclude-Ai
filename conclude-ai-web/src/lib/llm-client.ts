@@ -1,3 +1,4 @@
+import { getRuntimeConfig } from "@/lib/config";
 import {
   buildRefinementSystemPrompt,
   buildRefinementUserPrompt,
@@ -13,26 +14,19 @@ import {
   type ServiceHealth,
 } from "@/types/conclude";
 
-const DEFAULT_TIMEOUT_MS = 90_000;
-const DEFAULT_MODEL = "qwen3-coder:30b-128k";
-
-function getBaseUrl(): string {
-  const value =
-    process.env.LLM_API_URL ??
-    process.env.NEXT_PUBLIC_LLM_API_URL ??
-    "https://llm-api.rush0100.com";
-  return value.replace(/\/+$/, "");
+interface ModelConfiguration {
+  configured: string | null;
+  fallback: string | null;
 }
 
-function getModel(): string {
-  return process.env.OLLAMA_MODEL?.trim() || DEFAULT_MODEL;
+function getModelConfiguration(): ModelConfiguration {
+  const { model, fallbackModel } = getRuntimeConfig().llm;
+  return { configured: model, fallback: fallbackModel };
 }
 
-function getTimeoutMs(): number {
-  const configured = Number(process.env.LLM_REQUEST_TIMEOUT_MS);
-  return Number.isFinite(configured) && configured > 0
-    ? configured
-    : DEFAULT_TIMEOUT_MS;
+function getModelCandidates(): string[] {
+  const { configured, fallback } = getModelConfiguration();
+  return [...new Set([configured, fallback].filter((model): model is string => Boolean(model)))];
 }
 
 function parseJsonContent(content: string): unknown {
@@ -50,17 +44,27 @@ function parseJsonContent(content: string): unknown {
   }
 }
 
-async function callModel(
+async function callModelWithName(
+  model: string,
   systemPrompt: string,
   userPrompt: string,
 ): Promise<string> {
+  const { url, timeoutMs } = getRuntimeConfig().llm;
+  if (!url) {
+    throw new ServiceError(
+      "LLM_UNAVAILABLE",
+      "The LLM service is not configured.",
+      503,
+    );
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${getBaseUrl()}/api/chat`, {
+    response = await fetch(`${url}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: getModel(),
+        model,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: userPrompt },
@@ -68,7 +72,7 @@ async function callModel(
         stream: false,
         format: "json",
       }),
-      signal: AbortSignal.timeout(getTimeoutMs()),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
   } catch {
@@ -87,7 +91,15 @@ async function callModel(
     );
   }
 
-  const payload = await readJson(response);
+  let payload: unknown;
+  try {
+    payload = await readJson(response);
+  } catch {
+    throw new ServiceError(
+      "LLM_UNAVAILABLE",
+      "The LLM service returned an invalid response.",
+    );
+  }
   if (
     !isRecord(payload) ||
     !isRecord(payload.message) ||
@@ -99,6 +111,34 @@ async function callModel(
     );
   }
   return payload.message.content;
+}
+
+async function callModel(
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<string> {
+  const candidates = getModelCandidates();
+  if (candidates.length === 0) {
+    throw new ServiceError(
+      "CONFIGURATION_ERROR",
+      "Set OLLAMA_MODEL or OLLAMA_FALLBACK_MODEL to use the LLM service.",
+      503,
+    );
+  }
+
+  let lastError: unknown;
+  for (const model of candidates) {
+    try {
+      return await callModelWithName(model, systemPrompt, userPrompt);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  if (lastError instanceof ServiceError) throw lastError;
+  throw new ServiceError(
+    "LLM_UNAVAILABLE",
+    "The configured LLM models could not complete the request.",
+  );
 }
 
 function validateDraft(value: unknown): AnalysisDraft {
@@ -114,9 +154,10 @@ function validateDraft(value: unknown): AnalysisDraft {
 export async function summarizeDocument(
   documentText: string,
 ): Promise<AnalysisDraft> {
+  const { preferences } = getRuntimeConfig();
   const payload = parseJsonContent(
     await callModel(
-      buildSummarySystemPrompt(),
+      buildSummarySystemPrompt(preferences),
       buildSummaryUserPrompt(documentText),
     ),
   );
@@ -129,9 +170,10 @@ export async function refineDraft(input: {
   chatHistory: ChatMessage[];
   message: string;
 }): Promise<{ reply: string; draft: AnalysisDraft }> {
+  const { preferences } = getRuntimeConfig();
   const payload = parseJsonContent(
     await callModel(
-      buildRefinementSystemPrompt(),
+      buildRefinementSystemPrompt(preferences),
       buildRefinementUserPrompt(input),
     ),
   );
@@ -148,11 +190,26 @@ export async function refineDraft(input: {
   return { reply: payload.reply, draft: validateDraft(payload.draft) };
 }
 
-export async function checkLlmHealth(): Promise<ServiceHealth> {
+export async function checkLlmHealth(): Promise<
+  ServiceHealth & { activeModel: string | null }
+> {
   const startedAt = Date.now();
   try {
-    const response = await fetch(`${getBaseUrl()}/api/tags`, {
-      signal: AbortSignal.timeout(getTimeoutMs()),
+    const config = getRuntimeConfig().llm;
+    const candidates = getModelCandidates();
+    if (!config.url || candidates.length === 0) {
+      return {
+        state: "offline",
+        latencyMs: null,
+        activeModel: null,
+        message: !config.url
+          ? "LLM service is not configured."
+          : "No LLM model is configured.",
+      };
+    }
+
+    const response = await fetch(`${config.url}/api/tags`, {
+      signal: AbortSignal.timeout(config.timeoutMs),
       cache: "no-store",
     });
     if (!response.ok) {
@@ -160,15 +217,27 @@ export async function checkLlmHealth(): Promise<ServiceHealth> {
         state: "offline",
         latencyMs: Date.now() - startedAt,
         statusCode: response.status,
+        activeModel: null,
         message: "LLM health check failed.",
       };
     }
 
-    const payload = await readJson(response);
+    let payload: unknown;
+    try {
+      payload = await readJson(response);
+    } catch {
+      return {
+        state: "offline",
+        latencyMs: Date.now() - startedAt,
+        statusCode: response.status,
+        activeModel: null,
+        message: "LLM health response was invalid.",
+      };
+    }
+    const models = isRecord(payload) ? payload.models : undefined;
     if (
-      !isRecord(payload) ||
-      !Array.isArray(payload.models) ||
-      !payload.models.every(
+      !Array.isArray(models) ||
+      !models.every(
         (model) =>
           isRecord(model) &&
           (typeof model.name === "string" || typeof model.model === "string"),
@@ -178,29 +247,40 @@ export async function checkLlmHealth(): Promise<ServiceHealth> {
         state: "offline",
         latencyMs: Date.now() - startedAt,
         statusCode: response.status,
+        activeModel: null,
         message: "LLM health response was invalid.",
       };
     }
-    const modelIsAvailable = payload.models.some(
-      (model) =>
-        isRecord(model) &&
-        (model.name === getModel() || model.model === getModel()),
-    );
+    const activeModel =
+      candidates.find((candidate) =>
+        models.some(
+          (model) =>
+            isRecord(model) &&
+            (model.name === candidate || model.model === candidate),
+        ),
+      ) ?? null;
     return {
-      state: modelIsAvailable ? "online" : "offline",
+      state: activeModel ? "online" : "offline",
       latencyMs: Date.now() - startedAt,
       statusCode: response.status,
-      ...(modelIsAvailable
+      activeModel,
+      ...(activeModel
         ? {}
-        : { message: `Configured model ${getModel()} is not available.` }),
+        : { message: "No configured LLM model is available." }),
     };
   } catch {
     return {
       state: "offline",
       latencyMs: Date.now() - startedAt,
+      activeModel: null,
       message: "LLM service could not be reached.",
     };
   }
 }
 
-export { getModel };
+export function getModel(): string {
+  const models = getModelConfiguration();
+  return models.configured ?? models.fallback ?? "UNCONFIGURED";
+}
+
+export { getModelConfiguration };

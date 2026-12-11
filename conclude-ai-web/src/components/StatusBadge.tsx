@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { fetchWithSupabaseSession } from "@/lib/supabase-browser";
+import { fetchWithSupabaseSession } from "@/lib/supabase/browser";
 import type { HealthResponse, ThemeState } from "@/types/conclude";
 import { isRecord } from "@/types/conclude";
 

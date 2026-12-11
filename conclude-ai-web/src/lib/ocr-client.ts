@@ -1,29 +1,32 @@
 import { ServiceError, readJson } from "@/lib/http";
+import { getRuntimeConfig } from "@/lib/config";
 import { isRecord } from "@/types/conclude";
 import type { ServiceHealth } from "@/types/conclude";
 
-const DEFAULT_TIMEOUT_MS = 30_000;
-
-function getBaseUrl(): string {
-  const value =
-    process.env.OCR_API_URL ??
-    process.env.NEXT_PUBLIC_OCR_API_URL ??
-    "https://ocr-api.rush0100.com";
-  return value.replace(/\/+$/, "");
-}
-
-function getTimeoutMs(): number {
-  const configured = Number(process.env.OCR_REQUEST_TIMEOUT_MS);
-  return Number.isFinite(configured) && configured > 0
-    ? configured
-    : DEFAULT_TIMEOUT_MS;
+function configuredEndpoint(kind: "health" | "extract"): {
+  url: string;
+  timeoutMs: number;
+} {
+  const config = getRuntimeConfig().ocr;
+  if (!config.url) {
+    throw new ServiceError(
+      "OCR_UNAVAILABLE",
+      "The OCR service is not configured.",
+      503,
+    );
+  }
+  return {
+    url: `${config.url}${kind === "health" ? config.healthPath : config.extractPath}`,
+    timeoutMs: config.timeoutMs,
+  };
 }
 
 export async function checkOcrHealth(): Promise<ServiceHealth> {
   const startedAt = Date.now();
   try {
-    const response = await fetch(`${getBaseUrl()}/healthz`, {
-      signal: AbortSignal.timeout(getTimeoutMs()),
+    const endpoint = configuredEndpoint("health");
+    const response = await fetch(endpoint.url, {
+      signal: AbortSignal.timeout(endpoint.timeoutMs),
       cache: "no-store",
     });
     return {
@@ -47,13 +50,15 @@ export async function extractText(file: File): Promise<string> {
 
   let response: Response;
   try {
-    response = await fetch(`${getBaseUrl()}/extract`, {
+    const endpoint = configuredEndpoint("extract");
+    response = await fetch(endpoint.url, {
       method: "POST",
       body,
-      signal: AbortSignal.timeout(getTimeoutMs()),
+      signal: AbortSignal.timeout(endpoint.timeoutMs),
       cache: "no-store",
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof ServiceError) throw error;
     throw new ServiceError(
       "OCR_UNAVAILABLE",
       "Could not connect to the OCR service.",
@@ -69,7 +74,15 @@ export async function extractText(file: File): Promise<string> {
     );
   }
 
-  const payload = await readJson(response);
+  let payload: unknown;
+  try {
+    payload = await readJson(response);
+  } catch {
+    throw new ServiceError(
+      "OCR_UNAVAILABLE",
+      "The OCR service returned an invalid response.",
+    );
+  }
   const text =
     isRecord(payload) && typeof payload.text === "string"
       ? payload.text

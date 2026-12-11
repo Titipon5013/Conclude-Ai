@@ -1,3 +1,4 @@
+import { getSupabasePublicConfig } from "@/lib/config";
 import { ServiceError } from "@/lib/http";
 import { isRecord } from "@/types/conclude";
 
@@ -9,18 +10,15 @@ export interface SupabaseRequestOptions {
 }
 
 function getConfig(): { url: string; key: string } {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
-  const key =
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) {
+  try {
+    return getSupabasePublicConfig();
+  } catch {
     throw new ServiceError(
       "SUPABASE_UNAVAILABLE",
       "Supabase is not configured.",
       503,
     );
   }
-  return { url, key };
 }
 
 export function getAccessToken(request: Request): string | undefined {

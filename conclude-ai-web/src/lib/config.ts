@@ -95,6 +95,21 @@ function positiveNumber(
   return number;
 }
 
+function requestTimeout(
+  value: string | undefined,
+  fallback: number,
+  variable: string,
+): number {
+  const timeoutMs = positiveNumber(value, fallback, variable);
+  if (timeoutMs > 2_147_483_647) {
+    throw new ConfigurationError(
+      variable,
+      `${variable} must not exceed the supported timeout range.`,
+    );
+  }
+  return timeoutMs;
+}
+
 function optionalName(value: string | undefined): string | null {
   const name = value?.trim();
   return name || null;
@@ -119,6 +134,13 @@ export function getRuntimeConfig(): RuntimeConfig {
     DEFAULT_MAX_UPLOAD_MB,
     "MAX_UPLOAD_MB",
   );
+  const maxUploadBytes = Math.floor(maxUploadMb * 1024 * 1024);
+  if (!Number.isSafeInteger(maxUploadBytes)) {
+    throw new ConfigurationError(
+      "MAX_UPLOAD_MB",
+      "MAX_UPLOAD_MB is outside the supported size range.",
+    );
+  }
   return {
     ocr: {
       url: optionalUrl(process.env.OCR_API_URL, "OCR_API_URL"),
@@ -132,18 +154,18 @@ export function getRuntimeConfig(): RuntimeConfig {
         DEFAULT_OCR_EXTRACT_PATH,
         "OCR_EXTRACT_PATH",
       ),
-      timeoutMs: positiveNumber(
+      timeoutMs: requestTimeout(
         process.env.OCR_REQUEST_TIMEOUT_MS,
         DEFAULT_OCR_TIMEOUT_MS,
         "OCR_REQUEST_TIMEOUT_MS",
       ),
-      maxUploadBytes: maxUploadMb * 1024 * 1024,
+      maxUploadBytes,
     },
     llm: {
       url: optionalUrl(process.env.LLM_API_URL, "LLM_API_URL"),
       model: optionalName(process.env.OLLAMA_MODEL),
       fallbackModel: optionalName(process.env.OLLAMA_FALLBACK_MODEL),
-      timeoutMs: positiveNumber(
+      timeoutMs: requestTimeout(
         process.env.LLM_REQUEST_TIMEOUT_MS,
         DEFAULT_LLM_TIMEOUT_MS,
         "LLM_REQUEST_TIMEOUT_MS",

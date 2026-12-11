@@ -1,7 +1,7 @@
 import { checkLlmHealth, getModel } from "@/lib/llm-client";
 import { errorResponse, ServiceError } from "@/lib/http";
 import { checkOcrHealth } from "@/lib/ocr-client";
-import { checkSupabaseHealth, getAccessToken } from "@/lib/supabase";
+import { checkSupabaseHealth, getAccessToken } from "@/lib/supabase/server";
 import type { HealthResponse } from "@/types/conclude";
 
 export async function GET(request: Request): Promise<Response> {

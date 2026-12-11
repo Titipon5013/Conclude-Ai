@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { fetchWithSupabaseSession } from "@/lib/supabase-browser";
+import { fetchWithSupabaseSession } from "@/lib/supabase/browser";
 import type { AnalysisDraft, AskResponse, ChatMessage } from "@/types/conclude";
 import { isAnalysisDraft, isRecord } from "@/types/conclude";
 

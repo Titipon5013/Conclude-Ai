@@ -6,7 +6,7 @@ import ChatRefinementPanel from "@/components/ChatRefinementPanel";
 import DraftViewer from "@/components/DraftViewer";
 import FileUploadZone from "@/components/FileUploadZone";
 import StatusBadge from "@/components/StatusBadge";
-import { fetchWithSupabaseSession } from "@/lib/supabase-browser";
+import { fetchWithSupabaseSession } from "@/lib/supabase/browser";
 import type {
   AnalysisDraft,
   ApiError,

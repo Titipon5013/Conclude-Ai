@@ -5,7 +5,7 @@ import {
   getAccessToken,
   getAuthenticatedUserId,
   insertRow,
-} from "@/lib/supabase";
+} from "@/lib/supabase/server";
 import type {
   AnalysisDraft,
   ApiError,

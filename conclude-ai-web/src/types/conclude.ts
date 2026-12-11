@@ -14,6 +14,9 @@ export interface HealthResponse {
   llm: ServiceHealth;
   supabase: ServiceHealth;
   model: string;
+  configuredModel?: string | null;
+  fallbackModel?: string | null;
+  activeModel?: string | null;
   checkedAt: string;
 }
 
@@ -80,6 +83,7 @@ export type ApiErrorCode =
   | "BAD_REQUEST"
   | "UNSUPPORTED_FILE"
   | "FILE_TOO_LARGE"
+  | "CONFIGURATION_ERROR"
   | "OCR_UNAVAILABLE"
   | "LLM_UNAVAILABLE"
   | "SUPABASE_UNAVAILABLE"
@@ -90,6 +94,7 @@ const API_ERROR_CODES: readonly ApiErrorCode[] = [
   "BAD_REQUEST",
   "UNSUPPORTED_FILE",
   "FILE_TOO_LARGE",
+  "CONFIGURATION_ERROR",
   "OCR_UNAVAILABLE",
   "LLM_UNAVAILABLE",
   "SUPABASE_UNAVAILABLE",
@@ -112,6 +117,16 @@ export interface ApiError {
 
 export interface ApiErrorResponse {
   error: ApiError;
+}
+
+export function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
+  return (
+    isRecord(value) &&
+    isRecord(value.error) &&
+    isApiErrorCode(value.error.code) &&
+    typeof value.error.message === "string" &&
+    (value.error.details === undefined || isRecord(value.error.details))
+  );
 }
 
 export type ProcessingState =

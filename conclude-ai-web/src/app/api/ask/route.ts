@@ -1,31 +1,16 @@
-import { errorResponse, ServiceError } from "@/lib/http";
+import { errorResponse, errorResponseFor, ServiceError } from "@/lib/http";
 import { refineDraft } from "@/lib/llm-client";
 import {
   getAccessToken,
   getAuthenticatedUserId,
   insertRow,
 } from "@/lib/supabase/server";
-import type { ApiError, AskRequest, AskResponse } from "@/types/conclude";
+import type { AskRequest, AskResponse } from "@/types/conclude";
 import {
   isAnalysisDraft,
   isChatMessage,
   isRecord,
 } from "@/types/conclude";
-
-function failure(error: unknown): Response {
-  if (error instanceof ServiceError) {
-    const body: ApiError = {
-      code: error.code,
-      message: error.message,
-      ...(error.details ? { details: error.details } : {}),
-    };
-    return errorResponse(body, error.status);
-  }
-  return errorResponse(
-    { code: "INTERNAL_ERROR", message: "The request could not be completed." },
-    500,
-  );
-}
 
 function validateBody(value: unknown): AskRequest | null {
   if (!isRecord(value)) return null;
@@ -141,6 +126,6 @@ export async function POST(request: Request): Promise<Response> {
     };
     return Response.json(payload);
   } catch (error) {
-    return failure(error);
+    return errorResponseFor(error, "The request could not be completed.");
   }
 }

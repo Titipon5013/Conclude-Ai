@@ -1,3 +1,4 @@
+import { ConfigurationError } from "@/lib/config";
 import type { ApiError, ApiErrorResponse } from "@/types/conclude";
 import { isRecord } from "@/types/conclude";
 
@@ -19,6 +20,31 @@ export function errorResponse(
 ): Response {
   const body: ApiErrorResponse = { error };
   return Response.json(body, { status });
+}
+
+export function errorResponseFor(error: unknown, fallback: string): Response {
+  if (error instanceof ServiceError) {
+    const body: ApiError = {
+      code: error.code,
+      message: error.message,
+      ...(error.details ? { details: error.details } : {}),
+    };
+    return errorResponse(body, error.status);
+  }
+  if (error instanceof ConfigurationError) {
+    return errorResponse(
+      {
+        code: "CONFIGURATION_ERROR",
+        message: "Application service configuration is invalid.",
+        details: { variable: error.variable },
+      },
+      503,
+    );
+  }
+  return errorResponse(
+    { code: "INTERNAL_ERROR", message: fallback },
+    500,
+  );
 }
 
 export async function readJson(response: Response): Promise<unknown> {

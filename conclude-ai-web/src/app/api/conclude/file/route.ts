@@ -1,6 +1,7 @@
 import { extractText } from "@/lib/ocr-client";
 import { summarizeDocument } from "@/lib/llm-client";
-import { errorResponse, ServiceError } from "@/lib/http";
+import { getRuntimeConfig } from "@/lib/config";
+import { errorResponse, errorResponseFor, ServiceError } from "@/lib/http";
 import {
   getAccessToken,
   getAuthenticatedUserId,
@@ -8,7 +9,6 @@ import {
 } from "@/lib/supabase/server";
 import type {
   AnalysisDraft,
-  ApiError,
   UploadResponse,
 } from "@/types/conclude";
 import { isSavedDocument } from "@/types/conclude";
@@ -20,29 +20,13 @@ const MIME_TYPES: Record<string, string> = {
   txt: "text/plain",
 };
 
-function failure(error: unknown): Response {
-  if (error instanceof ServiceError) {
-    const body: ApiError = {
-      code: error.code,
-      message: error.message,
-      ...(error.details ? { details: error.details } : {}),
-    };
-    return errorResponse(body, error.status);
-  }
-  return errorResponse(
-    { code: "INTERNAL_ERROR", message: "The document could not be processed." },
-    500,
-  );
-}
-
-function configuredMaxSize(): number {
-  const configured = Number(process.env.MAX_UPLOAD_MB);
-  const megabytes = Number.isFinite(configured) && configured > 0 ? configured : 20;
-  return megabytes * 1024 * 1024;
-}
-
 export async function POST(request: Request): Promise<Response> {
-  const maximumSize = configuredMaxSize();
+  let maximumSize: number;
+  try {
+    maximumSize = getRuntimeConfig().ocr.maxUploadBytes;
+  } catch (error) {
+    return errorResponseFor(error, "The document could not be processed.");
+  }
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > maximumSize + 64_000) {
     return errorResponse(
@@ -159,6 +143,6 @@ export async function POST(request: Request): Promise<Response> {
     };
     return Response.json(payload, { status: 201 });
   } catch (error) {
-    return failure(error);
+    return errorResponseFor(error, "The document could not be processed.");
   }
 }

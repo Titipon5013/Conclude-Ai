@@ -1,6 +1,6 @@
 import { extractText } from "@/lib/ocr-client";
 import { summarizeDocument } from "@/lib/llm-client";
-import { getRuntimeConfig } from "@/lib/config";
+import { getOcrConfig } from "@/lib/config";
 import { errorResponse, errorResponseFor, ServiceError } from "@/lib/http";
 import {
   getAccessToken,
@@ -23,7 +23,7 @@ const MIME_TYPES: Record<string, string> = {
 export async function POST(request: Request): Promise<Response> {
   let maximumSize: number;
   try {
-    maximumSize = getRuntimeConfig().ocr.maxUploadBytes;
+    maximumSize = getOcrConfig().maxUploadBytes;
   } catch (error) {
     return errorResponseFor(error, "The document could not be processed.");
   }

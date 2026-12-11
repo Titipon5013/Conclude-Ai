@@ -1,5 +1,5 @@
 import { ServiceError, readJson } from "@/lib/http";
-import { getRuntimeConfig } from "@/lib/config";
+import { ConfigurationError, getOcrConfig } from "@/lib/config";
 import { isRecord } from "@/types/conclude";
 import type { ServiceHealth } from "@/types/conclude";
 
@@ -7,7 +7,7 @@ function configuredEndpoint(kind: "health" | "extract"): {
   url: string;
   timeoutMs: number;
 } {
-  const config = getRuntimeConfig().ocr;
+  const config = getOcrConfig();
   if (!config.url) {
     throw new ServiceError(
       "OCR_UNAVAILABLE",
@@ -58,7 +58,9 @@ export async function extractText(file: File): Promise<string> {
       cache: "no-store",
     });
   } catch (error) {
-    if (error instanceof ServiceError) throw error;
+    if (error instanceof ServiceError || error instanceof ConfigurationError) {
+      throw error;
+    }
     throw new ServiceError(
       "OCR_UNAVAILABLE",
       "Could not connect to the OCR service.",

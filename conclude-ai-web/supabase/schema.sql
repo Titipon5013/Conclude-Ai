@@ -78,6 +78,13 @@ alter table public.analyses enable row level security;
 alter table public.chat_sessions enable row level security;
 alter table public.chat_messages enable row level security;
 
+grant usage on schema public to anon, authenticated;
+grant select on public.categories to anon, authenticated;
+grant select, insert, update, delete
+  on public.profiles, public.documents, public.analyses,
+     public.chat_sessions, public.chat_messages
+  to authenticated;
+
 drop policy if exists "profiles_select_own" on public.profiles;
 create policy "profiles_select_own"
   on public.profiles for select to authenticated
